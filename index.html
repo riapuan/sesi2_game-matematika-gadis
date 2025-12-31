@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gadis & Labirin Bilangan Rasional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Lexend:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Lexend', sans-serif;
+            background-color: #f0f9ff;
+            touch-action: none;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            max-width: 600px;
+            margin: 0 auto;
+            background: #fff;
+            box-shadow: 0 0 50px rgba(0,0,0,0.1);
+        }
+
+        canvas {
+            display: block;
+            background: #e0f2fe;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            pointer-events: none;
+        }
+
+        .interactive { pointer-events: auto; }
+
+        .btn-control {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.8);
+            border: 2px solid #0284c7;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: #0284c7;
+        }
+
+        .btn-control:active { background: #0284c7; color: white; }
+
+        @keyframes pop {
+            0% { transform: scale(0.8); }
+            100% { transform: scale(1); }
+        }
+
+        .pop-up { animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top UI -->
+    <div class="ui-overlay p-4 flex justify-between items-center z-10">
+        <div class="bg-white/90 backdrop-blur px-4 py-2 rounded-2xl shadow-sm border-2 border-sky-200">
+            <span class="text-xs uppercase font-bold text-sky-600 block">Skor</span>
+            <span id="score-val" class="text-xl font-bold text-slate-800">0</span>
+        </div>
+        <div id="timer-ui" class="bg-white/90 backdrop-blur px-4 py-2 rounded-2xl shadow-sm border-2 border-rose-200">
+            <span class="text-xs uppercase font-bold text-rose-600 block">Nyawa</span>
+            <span id="lives-val" class="text-xl font-bold text-slate-800">❤️❤️❤️</span>
+        </div>
+    </div>
+
+    <!-- Question Box -->
+    <div id="question-overlay" class="ui-overlay bottom-32 left-0 w-full px-4 z-10 transition-all duration-300">
+        <div class="bg-white p-4 rounded-2xl shadow-xl border-4 border-sky-500 interactive">
+            <p id="question-text" class="text-center font-bold text-slate-700 text-lg leading-tight">
+                Memuat tantangan...
+            </p>
+        </div>
+    </div>
+
+    <!-- Virtual Joystick for Mobile -->
+    <div class="ui-overlay bottom-4 left-0 w-full px-6 flex justify-between items-end z-10">
+        <div class="grid grid-cols-3 gap-2 interactive">
+            <div class="invisible"></div>
+            <button class="btn-control" id="btn-up"><i class="fa-solid fa-chevron-up"></i></button>
+            <div class="invisible"></div>
+            <button class="btn-control" id="btn-left"><i class="fa-solid fa-chevron-left"></i></button>
+            <button class="btn-control" id="btn-down"><i class="fa-solid fa-chevron-down"></i></button>
+            <button class="btn-control" id="btn-right"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+        <div class="text-right interactive">
+            <button id="pause-btn" onclick="togglePause()" class="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center text-slate-600">
+                <i id="pause-icon" class="fa-solid fa-pause"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Screens -->
+    <div id="start-screen" class="absolute inset-0 bg-sky-600 flex flex-col items-center justify-center p-8 z-50 text-center">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl pop-up">
+            <i class="fa-solid fa-compass-drafting text-sky-500 text-6xl mb-4"></i>
+            <h1 class="text-3xl font-bold text-slate-800 mb-2">Math Maze</h1>
+            <p class="text-slate-500 mb-6">Bantu Gadis menavigasi labirin! Dekati kristal dengan jawaban yang benar.</p>
+            <button onclick="initGame()" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-4 rounded-2xl shadow-lg transition-all transform active:scale-95">
+                MULAI PETUALANGAN
+            </button>
+        </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pause-screen" class="absolute inset-0 bg-slate-900/60 hidden flex flex-col items-center justify-center p-8 z-40 text-center">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl pop-up">
+            <h2 class="text-3xl font-bold text-slate-800 mb-4">Game Pause</h2>
+            <button onclick="togglePause()" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-4 px-8 rounded-2xl shadow-lg">
+                LANJUTKAN
+            </button>
+        </div>
+    </div>
+
+    <div id="game-over-screen" class="absolute inset-0 bg-slate-900/90 hidden flex flex-col items-center justify-center p-8 z-50 text-center">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl">
+            <h2 id="end-status" class="text-3xl font-bold mb-2">Permainan Selesai</h2>
+            <p class="text-slate-500 mb-1">Skor Akhir Kamu:</p>
+            <p id="final-score" class="text-5xl font-bold text-sky-600 mb-8">0</p>
+            <button onclick="location.reload()" class="w-full bg-sky-500 text-white font-bold py-4 rounded-2xl">
+                COBA LAGI
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const questionText = document.getElementById('question-text');
+    const scoreVal = document.getElementById('score-val');
+    const livesVal = document.getElementById('lives-val');
+    
+    // Game Questions (Integrated from Session 2)
+    const questions = [
+        { q: "Tentukan tanda: -4,5 ... -4,05", a: "<", alt: ">", type: "compare" },
+        { q: "Estimasi √12 terletak di antara...", a: "3 & 4", alt: "2 & 3", type: "est" },
+        { q: "Manakah yang lebih kecil: -12 atau -15?", a: "-15", alt: "-12", type: "val" },
+        { q: "Magnitude (nilai mutlak) dari |-10| adalah...", a: "10", alt: "-10", type: "mag" },
+        { q: "Suhu -3,5 turun lagi 2 derajat menjadi...", a: "-5,5", alt: "-1,5", type: "math" },
+        { q: "Ikan di kedalaman -8,2 naik 3,5m. Posisi?", a: "-4,7", alt: "-11,7", type: "math" },
+        { q: "Estimasi √50 adalah sekitar...", a: "7,1", alt: "6,1", type: "est" },
+        { q: "Tanda yang tepat: -3/4 ... -0,75", a: "=", alt: "<", type: "compare" }
+    ];
+
+    let player = { x: 0, y: 0, size: 30, speed: 5 };
+    let targets = [];
+    let walls = [];
+    let score = 0;
+    let lives = 3;
+    let currentQIndex = 0;
+    let isGameRunning = false;
+    let isPaused = false;
+    const gridSize = 40;
+
+    function resize() {
+        const container = document.getElementById('game-container');
+        canvas.width = container.offsetWidth;
+        canvas.height = container.offsetHeight;
+        generateMaze();
+    }
+
+    function generateMaze() {
+        walls = [];
+        const cols = Math.floor(canvas.width / gridSize);
+        const rows = Math.floor(canvas.height / gridSize);
+        
+        // Simple procedural boundary
+        for(let i=0; i<cols; i++) {
+            for(let j=0; j<rows; j++) {
+                if (Math.random() < 0.15) {
+                    walls.push({ x: i * gridSize, y: j * gridSize, w: gridSize, h: gridSize });
+                }
+            }
+        }
+        // Ensure starting area is clear
+        player.x = gridSize;
+        player.y = gridSize;
+        walls = walls.filter(w => !(w.x < 100 && w.y < 100));
+    }
+
+    function spawnTargets() {
+        targets = [];
+        const q = questions[currentQIndex];
+        
+        // Correct target
+        targets.push({
+            x: Math.random() * (canvas.width - 100) + 50,
+            y: Math.random() * (canvas.height - 250) + 100,
+            text: q.a,
+            isCorrect: true,
+            color: '#10b981'
+        });
+
+        // Wrong target
+        targets.push({
+            x: Math.random() * (canvas.width - 100) + 50,
+            y: Math.random() * (canvas.height - 250) + 100,
+            text: q.alt,
+            isCorrect: false,
+            color: '#ef4444'
+        });
+
+        questionText.innerText = q.q;
+    }
+
+    function initGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        resize();
+        isGameRunning = true;
+        currentQIndex = 0;
+        score = 0;
+        lives = 3;
+        spawnTargets();
+        gameLoop();
+    }
+
+    function togglePause() {
+        if (!isGameRunning && !isPaused) return;
+        
+        isPaused = !isPaused;
+        const pauseScreen = document.getElementById('pause-screen');
+        const pauseIcon = document.getElementById('pause-icon');
+        
+        if (isPaused) {
+            pauseScreen.classList.remove('hidden');
+            pauseIcon.classList.replace('fa-pause', 'fa-play');
+        } else {
+            pauseScreen.classList.add('hidden');
+            pauseIcon.classList.replace('fa-play', 'fa-pause');
+            // Re-trigger loop if needed
+            requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function update() {
+        if (!isGameRunning || isPaused) return;
+
+        // Collision with targets
+        targets.forEach((t, index) => {
+            const dx = player.x - t.x;
+            const dy = player.y - t.y;
+            const distance = Math.sqrt(dx*dx + dy*dy);
+
+            if (distance < player.size + 20) {
+                if (t.isCorrect) {
+                    score += 100;
+                    scoreVal.innerText = score;
+                    currentQIndex = (currentQIndex + 1) % questions.length;
+                    spawnTargets();
+                } else {
+                    lives--;
+                    updateLivesDisplay();
+                    if (lives <= 0) endGame(false);
+                    else spawnTargets();
+                }
+            }
+        });
+    }
+
+    function updateLivesDisplay() {
+        livesVal.innerText = "❤️".repeat(lives);
+    }
+
+    function endGame(win) {
+        isGameRunning = false;
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('end-status').innerText = win ? "Misi Berhasil!" : "Coba Lagi!";
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Walls
+        ctx.fillStyle = '#cbd5e1';
+        walls.forEach(w => {
+            ctx.beginPath();
+            ctx.roundRect(w.x, w.y, w.w, w.h, 8);
+            ctx.fill();
+        });
+
+        // Draw Targets
+        targets.forEach(t => {
+            ctx.fillStyle = t.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = t.color;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, 25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 14px Lexend';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(t.text, t.x, t.y);
+        });
+
+        // Draw Player
+        ctx.fillStyle = '#0ea5e9';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.size/2, 0, Math.PI * 2);
+        ctx.fill();
+        // Eyes
+        ctx.fillStyle = 'white';
+        ctx.beginPath();
+        ctx.arc(player.x - 5, player.y - 5, 4, 0, Math.PI * 2);
+        ctx.arc(player.x + 5, player.y - 5, 4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function gameLoop() {
+        if (!isGameRunning || isPaused) return;
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Controls
+    window.addEventListener('keydown', (e) => {
+        if (!isGameRunning || isPaused) return;
+
+        const move = () => {
+            let nextX = player.x;
+            let nextY = player.y;
+            if (e.key === 'ArrowUp') nextY -= player.speed;
+            if (e.key === 'ArrowDown') nextY += player.speed;
+            if (e.key === 'ArrowLeft') nextX -= player.speed;
+            if (e.key === 'ArrowRight') nextX += player.speed;
+
+            // Simple wall collision
+            const hitWall = walls.some(w => 
+                nextX > w.x - 10 && nextX < w.x + w.w + 10 &&
+                nextY > w.y - 10 && nextY < w.y + w.h + 10
+            );
+
+            if (!hitWall) {
+                player.x = Math.max(20, Math.min(canvas.width - 20, nextX));
+                player.y = Math.max(20, Math.min(canvas.height - 20, nextY));
+            }
+        };
+        
+        move();
+    });
+
+    // Mobile Virtual Controls
+    const setupBtn = (id, key) => {
+        const btn = document.getElementById(id);
+        let interval;
+        const start = () => {
+            if (!isGameRunning || isPaused) return;
+            interval = setInterval(() => window.dispatchEvent(new KeyboardEvent('keydown', {key})), 20);
+        };
+        const stop = () => clearInterval(interval);
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); start(); });
+        btn.addEventListener('touchend', stop);
+        btn.addEventListener('mousedown', start);
+        btn.addEventListener('mouseup', stop);
+        btn.addEventListener('mouseleave', stop);
+    };
+
+    setupBtn('btn-up', 'ArrowUp');
+    setupBtn('btn-down', 'ArrowDown');
+    setupBtn('btn-left', 'ArrowLeft');
+    setupBtn('btn-right', 'ArrowRight');
+
+    window.onload = resize;
+</script>
+
+</body>
+</html>
